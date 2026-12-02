@@ -1,0 +1,27 @@
+services:
+
+  ms-analytics:
+
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    image: ms-analytics:latest
+
+    container_name: ms-analytics
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8086:8086"
+
+    env_file:
+      - /home/ec2-user/cloudnative/analytics.env
+
+    networks:
+      - cloudnative-network
+
+networks:
+
+  cloudnative-network:
+    external: true

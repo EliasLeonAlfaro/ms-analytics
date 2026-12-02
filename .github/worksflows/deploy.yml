@@ -1,0 +1,100 @@
+name: Deploy Analytics
+
+on:
+  push:
+    branches:
+      - deploy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-ms-analytics
+  cancel-in-progress: false
+
+jobs:
+
+  deploy:
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - name: Checkout codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar SSH
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/ec2_key
+
+          chmod 600 ~/.ssh/ec2_key
+
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+
+      - name: Crear carpeta remota
+        run: |
+          ssh -i ~/.ssh/ec2_key \
+            "${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}" \
+            "mkdir -p ~/cloudnative/ms-analytics"
+
+      - name: Copiar proyecto a EC2
+        run: |
+          scp -i ~/.ssh/ec2_key -r \
+            Dockerfile \
+            docker-compose.yml \
+            .dockerignore \
+            pom.xml \
+            src \
+            "${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:~/cloudnative/ms-analytics/"
+
+      - name: Desplegar Analytics con Docker Compose
+        run: |
+          ssh -i ~/.ssh/ec2_key \
+            "${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}" \
+            'bash -s' << 'EOF'
+
+          set -euo pipefail
+
+          cd ~/cloudnative/ms-analytics
+
+          test -f /home/ec2-user/cloudnative/analytics.env
+
+          docker network inspect cloudnative-network >/dev/null
+
+          docker compose -p ms-analytics config --quiet
+
+          docker compose -p ms-analytics build
+
+          docker compose -p ms-analytics up -d --no-build
+
+          docker compose -p ms-analytics ps
+
+          echo "Verificando disponibilidad HTTP..."
+
+          for intento in $(seq 1 30); do
+
+            if curl -fsS http://127.0.0.1:8086/actuator/health; then
+
+              echo
+              echo "Microservicio disponible correctamente."
+
+              exit 0
+
+            fi
+
+            sleep 3
+
+          done
+
+          docker compose -p ms-analytics logs --tail 100
+
+          echo "El microservicio no respondio correctamente."
+
+          exit 1
+
+          EOF

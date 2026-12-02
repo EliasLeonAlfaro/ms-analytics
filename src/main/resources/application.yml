@@ -1,0 +1,43 @@
+server:
+  port: ${SERVER_PORT:8086}
+
+spring:
+  application:
+    name: ms-analytics
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka1:29092,kafka2:29093,kafka3:29094}
+
+    client-id: ms-analytics
+
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+      max-poll-records: 100
+
+      properties:
+        isolation.level: read_committed
+
+    listener:
+      ack-mode: record
+      concurrency: 1
+      missing-topics-fatal: true
+      auto-startup: ${APP_KAFKA_LISTENER_ENABLED:false}
+
+app:
+  analytics:
+    demo-pedido-id: ${ANALYTICS_DEMO_PEDIDO_ID:9999}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+  endpoint:
+    health:
+      show-details: never
